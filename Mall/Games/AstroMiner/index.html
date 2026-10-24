@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-<title>Bleaux AstroMiner — v2.12.46</title>
+<title>Bleaux AstroMiner — v2.12.49</title>
 <style>
     :root{
         --ink:#dff3ff; --dim:#6fa0b8; --accent:#37e0ff; --dark-energy:#b26bff;
@@ -31700,7 +31700,6 @@ function buildGorilla(){
     const skin=new THREE.MeshStandardMaterial({color:0x36454F,roughness:0.8,flatShading:true});
     const fur =new THREE.MeshStandardMaterial({color:0x113366,roughness:0.9,flatShading:true});
     const armorM=new THREE.MeshStandardMaterial({color:0xc0c8d0,metalness:0.7,roughness:0.3,flatShading:true});
-    const mechM=new THREE.MeshStandardMaterial({color:0x8890a0,metalness:0.8,roughness:0.25,flatShading:true});
     const eyeM=new THREE.MeshStandardMaterial({color:0x001122,roughness:0.1});
 
     const g=new THREE.Group();          // root — feet at y=0
@@ -31763,8 +31762,10 @@ function buildGorilla(){
         const lr=rad*1.2, ll=len*1.2;   // lower part slightly thicker & longer
         const low=new THREE.Mesh(new THREE.DodecahedronGeometry(1,0),fur);
         low.scale.set(lr,ll/2,lr); low.position.y=-ll/2; lower.add(low);
+        furUnderSuit.push(up);            // the mech sleeves/thighs stand in for these
         return {limb,lower};
     }
+    const furUnderSuit=[];
     const armLen=4.5*K, armRad=0.9*K, elbowOff=-2*K;
     const legLen=3.5*K, legRad=1*K,   kneeOff=-1*K;
     const hands=[];                       // v2.11.41
@@ -31773,7 +31774,8 @@ function buildGorilla(){
     function makeArm(sx){
         const {limb,lower}=jointedLimb(armLen,armRad,elbowOff);
         limb.position.copy(P(sx*2.5,5.5,0));
-        limb.userData.restX=-0.2; limb.rotation.set(-0.2,0,sx*0.1);
+        limb.userData.restX=-0.2; limb.userData.restZ=sx*0.1; limb.userData.sx=sx;
+        limb.rotation.set(-0.2,0,sx*0.1);
         const hand=new THREE.Mesh(handGeo,skin);
         hand.position.set(0,-(armLen*0.9)-0.4*K,-0.3*K); lower.add(hand);
         hands.push(hand);                  // v2.11.41
@@ -31783,9 +31785,11 @@ function buildGorilla(){
     function makeLeg(sx){
         const {limb,lower}=jointedLimb(legLen,legRad,kneeOff);
         limb.position.copy(P(sx*0.8,3,-2.5));
-        limb.userData.restX=-Math.PI/8; limb.rotation.set(-Math.PI/8,0,sx*0.1);
+        limb.userData.restX=-Math.PI/8; limb.userData.restZ=sx*0.1; limb.userData.sx=sx;
+        limb.rotation.set(-Math.PI/8,0,sx*0.1);
         const foot=new THREE.Mesh(footGeo,skin);
         foot.position.set(0,-(legLen*0.9)-0.5*K,0); foot.rotation.x=0.4; lower.add(foot);
+        furUnderSuit.push(foot);          // ...and the mech boots for these
         flip.add(limb); knees.push(lower);
         return limb;
     }
@@ -31816,20 +31820,159 @@ function buildGorilla(){
     const plate=new THREE.Mesh(new THREE.CylinderGeometry(2.9*K,2.5*K,3.6*K,6),armorM);
     plate.position.copy(P(0,4.6,0));armour.add(plate);
 
-    // ---- Mech Suit (hidden until crafted) ----
+    /* ---- Mining Mech Suit (hidden until crafted) ----
+       A space-ranger hardsuit built as a mech: white plate over purple
+       pressure layers with green trim, a bubble helmet with a mining lamp,
+       F-14 swing wings on the backpack and jets in the calves.
+       The torso pieces live in `mech` (on flip); everything that has to move
+       with a joint is parented to that joint and listed in `mechParts`, so
+       dressSuits() can show and hide the whole suit as one. While the suit
+       shows, the fur upper arms/thighs and the feet are hidden — the sleeves
+       and boots replace them, and the fur would otherwise poke out past a
+       bent elbow or knee, or past a boot pointing its toes in flight. */
     const mech=new THREE.Group(); flip.add(mech); mech.visible=false;
-    const backpack=new THREE.Mesh(new THREE.BoxGeometry(3.4*K,3.8*K,1.8*K),mechM);
-    backpack.position.copy(P(0,5.4,-2.4));mech.add(backpack);
+    const mechParts=[];
+    /* Caterpillar Mining yellow for the main plates. */
+    const plateM =new THREE.MeshStandardMaterial({color:0xffc20e,metalness:0.3,roughness:0.36,flatShading:true});
+    /* charcoal, not pure black: black reads as a hole under game lighting */
+    const purpleM=new THREE.MeshStandardMaterial({color:0x2e3238,metalness:0.4,roughness:0.5,flatShading:true});
+    const greenM =new THREE.MeshStandardMaterial({color:0x3b4048,emissive:0x0c0d0f,metalness:0.4,roughness:0.45,flatShading:true});
+    const jointM =new THREE.MeshStandardMaterial({color:0x3a3f48,metalness:0.85,roughness:0.35,flatShading:true});
+    const pistonM=new THREE.MeshStandardMaterial({color:0xffaa33,emissive:0x663300,metalness:0.6,roughness:0.3});
+    const glowM=(c)=>new THREE.MeshStandardMaterial({color:c,emissive:c,emissiveIntensity:1.2});
+    const add=(parent,geo,mat,x,y,z)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);parent.add(m);return m;};
+    const attach=(parent)=>{const a=new THREE.Group();a.visible=false;parent.add(a);mechParts.push(a);return a;};
+
+    // torso: octagonal chest barrel, control panel, waist, collar
+    const chestGeo=new THREE.CylinderGeometry(2.6*K,2.15*K,4.0*K,8); chestGeo.rotateY(Math.PI/8);
+    const chest=new THREE.Mesh(chestGeo,plateM);
+    chest.scale.set(1,1,0.95); chest.rotation.x=0.12; chest.position.copy(P(0,4.8,0.6)); mech.add(chest);
+    const panel=add(mech,new THREE.BoxGeometry(2.2*K,1.5*K,0.35*K),purpleM,0,0,0);
+    panel.position.copy(P(0,5.0,3.0)); panel.rotation.x=0.12;
+    [[0xff3344,-0.6],[0x44ff66,0],[0x3399ff,0.6]].forEach(([c,x])=>
+        add(panel,new THREE.BoxGeometry(0.4*K,0.4*K,0.2*K),glowM(c),x*K,0.1*K,0.22*K));
+    add(panel,new THREE.BoxGeometry(1.6*K,0.2*K,0.2*K),greenM,0,-0.5*K,0.2*K);
+    const waist=add(mech,new THREE.CylinderGeometry(2.2*K,1.9*K,1.8*K,8),purpleM,0,0,0);
+    waist.position.copy(P(0,2.3,-0.7));
+    const buckle=add(mech,new THREE.BoxGeometry(1.3*K,1.0*K,0.4*K),greenM,0,0,0);
+    buckle.position.copy(P(0,2.4,1.25));
+    const collar=add(mech,new THREE.TorusGeometry(2.45*K,0.45*K,6,16),purpleM,0,0,0);
+    collar.rotation.x=Math.PI/2; collar.position.copy(P(0,6.75,0.5));
+
+    // shoulder domes with green trim
     for(const sx of[-1,1]){
-        const piston=new THREE.Mesh(new THREE.CylinderGeometry(0.44*K,0.44*K,5.2*K,6),
-            new THREE.MeshStandardMaterial({color:0xffaa33,emissive:0x663300}));
-        piston.position.copy(P(sx*2.9,4.6,-1.4));mech.add(piston);
-        const gaunt=new THREE.Mesh(new THREE.CylinderGeometry(1.7*K,1.4*K,4.2*K,5),mechM);
-        gaunt.position.copy(P(sx*2.5,2.2,0.3));mech.add(gaunt);
-        const greave=new THREE.Mesh(new THREE.CylinderGeometry(1.7*K,1.4*K,4.2*K,5),mechM);
-        greave.position.copy(P(sx*0.9,0.6,-2.4));mech.add(greave);
+        const dome=add(mech,new THREE.SphereGeometry(1.95*K,10,8),plateM,0,0,0);
+        dome.scale.set(1.05,0.8,1.05); dome.position.copy(P(sx*2.7,5.7,0.3));
+        const trim=add(mech,new THREE.TorusGeometry(1.85*K,0.25*K,6,12),greenM,0,0,0);
+        trim.rotation.x=Math.PI/2; trim.position.copy(P(sx*2.7,5.15,0.3));
     }
+
+    // backpack: wing housing, purple cap, twin hydraulic struts
+    add(mech,new THREE.BoxGeometry(3.8*K,4.2*K,1.9*K),plateM,0,0,0).position.copy(P(0,5.0,-2.7));
+    add(mech,new THREE.BoxGeometry(4.0*K,0.55*K,2.1*K),purpleM,0,0,0).position.copy(P(0,7.1,-2.7));
+    for(const sx of[-1,1])
+        add(mech,new THREE.CylinderGeometry(0.3*K,0.3*K,3.6*K,6),pistonM,0,0,0).position.copy(P(sx*2.05,4.7,-3.0));
+
+    /* F-14 SWING WINGS. Each panel hinges at its glove on the backpack and
+       rotates in the plane of the back (about the body's Z): swept, it folds
+       down along the back like a parked Tomcat; spread, it stands out to the
+       side with a slight aft sweep. Once the body tilts into the flying pose
+       the back faces the sky, so that plane becomes the wing plane. The
+       panel is drawn spanning +X (sx mirrors it); rotation.z is set per frame
+       by updatePlayerOnFoot from mechFlyT. sx=+1 is the player's LEFT (the
+       flip group), so it carries the red (port) nav light. */
+    const WING_SPAN=5.4*K;
+    const wings=[];
+    for(const sx of[-1,1]){
+        const pivot=new THREE.Group(); pivot.position.copy(P(sx*1.3,6.4,-3.85));
+        pivot.userData.sx=sx; mech.add(pivot); wings.push(pivot);
+        const sh=new THREE.Shape();
+        sh.moveTo(0,1.5*K); sh.lineTo(sx*WING_SPAN,0.3*K);
+        sh.lineTo(sx*WING_SPAN,-1.3*K); sh.lineTo(0,-1.8*K); sh.lineTo(0,1.5*K);
+        const wgeo=new THREE.ExtrudeGeometry(sh,{depth:0.22*K,bevelEnabled:false});
+        wgeo.translate(0,0,-0.11*K);
+        const panelW=new THREE.Mesh(wgeo,plateM); pivot.add(panelW);
+        // green tip winglet, standing off the back (up, in the flying pose)
+        add(pivot,new THREE.BoxGeometry(0.3*K,1.6*K,1.5*K),greenM,sx*WING_SPAN,-0.5*K,-0.7*K);
+        add(pivot,new THREE.BoxGeometry(WING_SPAN*0.55,0.3*K,0.28*K),purpleM,sx*WING_SPAN*0.4,0.35*K,0);
+        add(pivot,new THREE.SphereGeometry(0.25*K,6,4),glowM(sx>0?0xff2222:0x22ff44),
+            sx*(WING_SPAN+0.2*K),-0.5*K,-1.3*K);
+        add(pivot,new THREE.CylinderGeometry(0.4*K,0.4*K,0.6*K,8),jointM,0,0,0).rotation.x=Math.PI/2;
+        // the glove: a fixed fairing over the wing root
+        add(mech,new THREE.BoxGeometry(1.5*K,1.3*K,0.5*K),purpleM,0,0,0).position.copy(P(sx*1.3,6.4,-3.55));
+    }
+
+    // arms: purple sleeves, heavy white forearm gauntlets with a hydraulic strut
+    for(let i=0;i<2;i++){
+        const arm=[lArm,rArm][i], sx=arm.userData.sx;
+        const up=attach(arm);
+        add(up,new THREE.CylinderGeometry(1.05*K,1.0*K,2.7*K,8),purpleM,0,-1.25*K,0);
+        const fore=attach(elbows[i]);
+        add(fore,new THREE.SphereGeometry(1.15*K,8,6),jointM,0,0,0);
+        add(fore,new THREE.CylinderGeometry(1.25*K,1.7*K,3.3*K,8),plateM,0,-1.95*K,0.05*K);
+        const cuff=add(fore,new THREE.TorusGeometry(1.6*K,0.32*K,6,12),greenM,0,-3.55*K,0.05*K);
+        cuff.rotation.x=Math.PI/2;
+        add(fore,new THREE.CylinderGeometry(0.22*K,0.22*K,2.6*K,6),pistonM,sx*1.55*K,-1.9*K,-0.7*K);
+        add(fore,new THREE.BoxGeometry(1.1*K,0.5*K,0.7*K),purpleM,sx*1.45*K,-1.2*K,0.6*K);
+    }
+
+    /* legs: purple thighs, big white calves, armoured boots — and the JETS.
+       Each calf carries a nozzle behind the heel firing down the shin's own
+       axis: hovering upright that is straight down, and in the flying pose
+       (legs trailing straight back) it is straight aft. The flame is a unit-
+       length cone (mouth at y=0, tip at y=-1) so scale.y is its length. */
+    const flameGeo=new THREE.ConeGeometry(0.6*K,1,10,1,true); flameGeo.rotateX(Math.PI); flameGeo.translate(0,-0.5,0);
+    const coreGeo =new THREE.ConeGeometry(0.32*K,1,8,1,true);  coreGeo.rotateX(Math.PI);  coreGeo.translate(0,-0.5,0);
+    const flameM=new THREE.MeshBasicMaterial({color:0xff7a22,transparent:true,opacity:0.8,
+        blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide});
+    const coreM =new THREE.MeshBasicMaterial({color:0xfff0b0,transparent:true,opacity:0.95,
+        blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide});
+    const jets=[], boots=[];
+    for(let i=0;i<2;i++){
+        const leg=[lLeg,rLeg][i], sx=leg.userData.sx;
+        const thigh=attach(leg);
+        add(thigh,new THREE.CylinderGeometry(1.25*K,1.1*K,2.6*K,8),purpleM,0,-1.2*K,0);
+        const shin=attach(knees[i]);
+        add(shin,new THREE.SphereGeometry(1.1*K,8,6),jointM,0,0,0);
+        add(shin,new THREE.BoxGeometry(1.6*K,1.4*K,0.6*K),plateM,0,-0.2*K,1.15*K);       // knee cap
+        const calf=add(shin,new THREE.CylinderGeometry(1.45*K,2.0*K,3.4*K,8),plateM,0,-1.9*K,-0.4*K);
+        calf.rotation.y=Math.PI/8;
+        const band=add(shin,new THREE.TorusGeometry(1.5*K,0.24*K,6,12),greenM,0,-0.7*K,-0.4*K);
+        band.rotation.x=Math.PI/2;
+        add(shin,new THREE.BoxGeometry(0.5*K,1.8*K,1.4*K),purpleM,sx*1.75*K,-2.1*K,-0.4*K); // side vent
+        add(shin,new THREE.CylinderGeometry(0.5*K,0.72*K,0.7*K,10,1,true),
+            new THREE.MeshStandardMaterial({color:0x2a2e34,metalness:0.9,roughness:0.4,side:THREE.DoubleSide}),
+            0,-3.55*K,-1.5*K);
+        const jet=new THREE.Group(); jet.position.set(0,-3.85*K,-1.5*K); jet.visible=false; shin.add(jet);
+        const outer=new THREE.Mesh(flameGeo,flameM), core=new THREE.Mesh(coreGeo,coreM);
+        jet.add(outer); jet.add(core);
+        jets.push({group:jet,outer,core});
+        const boot=new THREE.Group(); boot.position.set(0,-(legLen*0.9)-0.5*K,0); boot.rotation.x=0.4; shin.add(boot);
+        boot.userData.restX=0.4; boots.push(boot);          // toes point in flight (updatePlayerOnFoot)
+        add(boot,new THREE.BoxGeometry(2.6*K,1.5*K,4.0*K),plateM,0,0.35*K,0.45*K);
+        add(boot,new THREE.BoxGeometry(2.7*K,0.35*K,4.1*K),purpleM,0,-0.4*K,0.45*K);
+        add(boot,new THREE.BoxGeometry(2.0*K,0.6*K,0.9*K),purpleM,0,0.5*K,2.2*K);           // toe cap
+    }
+
+    /* bubble helmet + mining lamp — on the head group so they turn with the
+       gaze. The bubble is open at the bottom where it seats in the collar.
+       The lamp lens is brightened by updatePlayerOnFoot while the torch is on
+       (the torch's light itself still rides the camera, unchanged). */
+    const bubble=attach(headG);
+    const BUB_R=3.0*K, BUB_C=0.4*K, BUB_OPEN=-1.2*K;
+    const bubbleM=new THREE.MeshPhysicalMaterial({color:0xd8f2ff,metalness:0.1,roughness:0.05,
+        clearcoat:1,transparent:true,opacity:0.22,depthWrite:false});
+    const glass=add(bubble,new THREE.SphereGeometry(BUB_R,24,16,0,Math.PI*2,0,
+        Math.acos((BUB_OPEN-BUB_C)/BUB_R)),bubbleM,0,BUB_C,0.3*K);
+    glass.renderOrder=2;
+    add(bubble,new THREE.BoxGeometry(1.0*K,0.35*K,1.4*K),jointM,0,BUB_C+BUB_R-0.05*K,0.3*K);   // lamp bracket
+    const lampBox=add(bubble,new THREE.BoxGeometry(1.2*K,0.85*K,1.5*K),plateM,0,BUB_C+BUB_R+0.5*K,0.4*K);
+    const lampM=new THREE.MeshStandardMaterial({color:0xfff2b0,emissive:0xffd966,emissiveIntensity:0.6});
+    const lens=add(lampBox,new THREE.CylinderGeometry(0.42*K,0.42*K,0.2*K,12),lampM,0,0,0.78*K);
+    lens.rotation.x=Math.PI/2;
+
     return {group:g,modelG,flip,head:headG,headPivot,helmet,armour,mech,   // v2.11.77: flip
+            mechParts,furUnderSuit,mechWings:wings,mechJets:jets,mechBoots:boots,mechLamp:lampM,
             hands,handItem,                             // v2.11.41
             arms:[lArm,rArm],legs:[lLeg,rLeg],elbows,knees,
             limbs:[lArm,rArm,lLeg,rLeg],
@@ -32302,6 +32445,18 @@ function buildMiniSunMesh(){
 
 /* ==================== PLAYER ==================== */
 const gorilla=buildGorilla();
+/* The ONE place the suits are dressed. `show` is false in first person and
+   when the lens is up against the head. The mech is a complete suit — its
+   own plate, its own bubble helmet — so the Mining Armour it is built over
+   stays hidden underneath it rather than poking through. */
+function dressSuits(show){
+    const m=worn.mech, on=show&&m;
+    gorilla.armour.visible=show&&worn.armour&&!m;
+    gorilla.helmet.visible=worn.armour&&!m;
+    gorilla.mech.visible=on;
+    for(const p of gorilla.mechParts)p.visible=on;
+    for(const f of gorilla.furUnderSuit)f.visible=!on;
+}
 const player=new THREE.Group();
 player.add(gorilla.group);
 /* v2.11.54: the ground plane of the model, named once. The dying animation
@@ -32605,6 +32760,23 @@ function applyPushOut(pl,vel,push){
    always fly (mechEVA), but only once airborne — this holds them lit so
    the suit floats off the deck and stays there. */
 let mechHover=false;
+/* MECH FLIGHT POSE: 0 = upright (standing, hovering, drifting), 1 = flying
+   forward — tilted flat about the head, arms out ahead, legs trailing, wings
+   swung out. Eased, so the wings sweep rather than snap. */
+let mechFlyT=0;
+const MECH_ARM_X=-0.1, MECH_ELB_X=-1.0, MECH_ARM_Z=0.3;      // steady stance: elbows bent, forearms forward
+const MECH_FLY_ARM_X=-2.85, MECH_FLY_ELB_X=-0.2, MECH_FLY_ARM_Z=0.2;   // superman: fists out ahead
+const MECH_HOVER_LEG_X=-0.2, MECH_HOVER_KNEE_X=0.35;           // airborne, idle: legs hang, knees soft
+const MECH_FLY_LEG_X=0.1, MECH_FLY_KNEE_X=0.05, MECH_FLY_LEG_Z=0.04;   // legs trail straight back
+/* ~63°, not the swim pose's flat 86°: the chase camera rides at head height
+   9.2 u behind, so a flat body lies straight down its sight line and the
+   boots and flames point into the lens and cover everything. Dipped this far
+   the legs trail below that line, the flames stream down and aft, and the
+   back and spread wings stay in view. -Math.PI/2.1 is fully flat. */
+const MECH_FLY_TILT=-1.1;
+const MECH_FLY_TOE_X=1.0;                                      // boots point their toes aft in flight
+const MECH_WING_SWEPT=1.2, MECH_WING_SPREAD=0.3;                // F-14 sweep, radians off the span line
+const _chrispiPivot=V3(), _xAxis=V3(1,0,0);
 /* v2.9.10 MECH PRECISION TAPS: a tap (< MECH_TAP_T held) moves exactly
    MECH_TAP_STEP = half a unit, then stops dead — tight-bore alignment. */
 let mechTapT=0,mechTapMoved=0,mechTapRem=0,mechTapDir=null;
@@ -33025,14 +33197,14 @@ function measureLieDrop(){
 /* THE ONE TILT RULE. updatePlayerOnFoot's swim pose and the dying animation
    are the same lerp with different targets - "one rule, two call sites" is
    what this project calls the alternative. */
-function bodyTiltTarget(swimming){
+function bodyTiltTarget(swimming,swimAng=-Math.PI/2.1){
     if(deathCineActive()&&!deathCine.printed)return DC_LIE_ANG;
     /* v2.12.17: resting on a hay bed is the same pose, through the same one
        lerp — DC_LIE_ANG is flat-on-your-back and there is no second angle to
        drift from it. Ranked BELOW the death lie deliberately: dying in bed
        must still play the dying animation. */
     if(bedRestActive())return DC_LIE_ANG;
-    return swimming?-Math.PI/2.1:0;
+    return swimming?swimAng:0;
 }
 /* The lift, DERIVED from how far the tilt has actually got rather than run
    off a second clock that could disagree with it. */
@@ -33945,7 +34117,17 @@ function updatePlayerOnFoot(dt){
 
     // swim pose + jointed walk cycle (elbows & knees bend, Gorilla.html rig)
     const swimming=inWater&&!player.onGround;
-    const targetTilt=bodyTiltTarget(swimming);   // v2.11.54: swim pose OR flat on the ground
+    /* MECH FLIGHT. In the suit the jets do the work, so off the ground there
+       is no gait and no swim stroke. Driving FORWARD in free flight (the move
+       input within 60° of where he faces) is the flying pose: the same tilt
+       about the head as the swim pose, with arms, legs and wings posed off
+       mechFlyT below. Upright otherwise — hovering, drifting, strafing. */
+    const mechAirborne=worn.mech&&!player.onGround;
+    const mechFwd=worn.mech&&freeMove&&!!evaDir&&!deathCineActive()
+        &&evaDir.dot(V3(0,0,-1).applyQuaternion(player.quaternion))>0.5;
+    mechFlyT+=((mechFwd?1:0)-mechFlyT)*Math.min(1,dt*4);
+    const targetTilt=worn.mech?bodyTiltTarget(mechFwd,MECH_FLY_TILT)
+                              :bodyTiltTarget(swimming);   // v2.11.54: swim pose OR flat on the ground
     gorilla.modelG.rotation.x+= (targetTilt-gorilla.modelG.rotation.x)*Math.min(1,dt*6);
     /* v2.12.10: PIVOT THE SWIM TILT ABOUT THE HEAD, NOT THE FEET.
        [BUG] modelG.rotation.x used to tilt around modelG's own origin, which
@@ -34011,6 +34193,13 @@ function updatePlayerOnFoot(dt){
             const dp=t*13+i*Math.PI;
             armT=-(0.95+Math.sin(dp)*0.8);
             elbT=0.55+Math.max(0,-Math.sin(dp))*0.6;
+        }else if(worn.mech){
+            /* steady mech arms: never swing. Elbows held bent with the
+               forearms carried forward; in flight they reach out ahead.
+               (Elbow NEGATIVE folds the forearm forward, the opposite way
+               to the gorilla's knuckle-walk bend.) */
+            armT=MECH_ARM_X+(MECH_FLY_ARM_X-MECH_ARM_X)*mechFlyT;
+            elbT=MECH_ELB_X+(MECH_FLY_ELB_X-MECH_ELB_X)*mechFlyT;
         }else{
             // arms swing at the shoulder; elbow flexes as the arm swings through
             // v2.8.7: swing amplitude scales with ground speed (bounding sprint)
@@ -34030,15 +34219,63 @@ function updatePlayerOnFoot(dt){
         }
         gorilla.arms[i].rotation.x+=(armT-gorilla.arms[i].rotation.x)*rate;
         gorilla.elbows[i].rotation.x+=(elbT-gorilla.elbows[i].rotation.x)*rate;
+        const arm=gorilla.arms[i];               // the mech's arms stand out past the shoulder domes
+        const armZ=(worn.mech&&!digging&&!seated)
+            ?arm.userData.sx*(MECH_ARM_Z+(MECH_FLY_ARM_Z-MECH_ARM_Z)*mechFlyT)
+            :arm.userData.restZ;
+        arm.rotation.z+=(armZ-arm.rotation.z)*rate;
         // legs swing at the hip (opposite phase to the same-side arm);
         // the knee bends only while that leg recovers forward — a real gait
         const q=p+Math.PI;
-        const legT=seated
+        let legT=seated
             ?gorilla.legs[i].userData.restX-Math.PI/2
             :gorilla.legs[i].userData.restX+(moving?Math.sin(q)*0.6*amp:0);
-        gorilla.legs[i].rotation.x+=(legT-gorilla.legs[i].rotation.x)*Math.min(1,dt*22);
-        const kneeT=seated?-0.10:-(moving?0.15+Math.max(0,Math.sin(q+0.9))*0.75*amp:0.12);
+        let kneeT=seated?-0.10:-(moving?0.15+Math.max(0,Math.sin(q+0.9))*0.75*amp:0.12);
+        const leg=gorilla.legs[i];
+        let legZ=leg.userData.restZ;
+        if(mechAirborne&&!seated){               // flying: no stride, legs held
+            legT=MECH_HOVER_LEG_X+(MECH_FLY_LEG_X-MECH_HOVER_LEG_X)*mechFlyT;
+            kneeT=MECH_HOVER_KNEE_X+(MECH_FLY_KNEE_X-MECH_HOVER_KNEE_X)*mechFlyT;
+            legZ=leg.userData.restZ+(leg.userData.sx*MECH_FLY_LEG_Z-leg.userData.restZ)*mechFlyT;
+        }
+        leg.rotation.x+=(legT-leg.rotation.x)*Math.min(1,dt*22);
+        leg.rotation.z+=(legZ-leg.rotation.z)*Math.min(1,dt*22);
         gorilla.knees[i].rotation.x+=(kneeT-gorilla.knees[i].rotation.x)*Math.min(1,dt*22);
+    }
+    /* F-14 sweep: folded along the back unless flying forward. Smoothstepped
+       so the panels start and finish the swing gently. */
+    const ws=mechFlyT*mechFlyT*(3-2*mechFlyT);
+    const wingA=MECH_WING_SWEPT+(MECH_WING_SPREAD-MECH_WING_SWEPT)*ws;
+    for(const w of gorilla.mechWings)w.rotation.z=-w.userData.sx*wingA;
+    for(const b of gorilla.mechBoots)b.rotation.x=b.userData.restX+MECH_FLY_TOE_X*mechFlyT;
+    /* calf jets: lit whenever the thrusters are carrying him (mechEVA —
+       airborne or hovering, never in water). A short idle flame at a hover,
+       longer under thrust, longest flying forward; flicker is off the sim
+       clock, not Math.random, so it draws nothing from any seeded stream. */
+    const jetsLit=mechEVA&&!deathCineActive();
+    for(let i=0;i<gorilla.mechJets.length;i++){
+        const j=gorilla.mechJets[i];
+        j.group.visible=jetsLit;
+        if(!jetsLit)continue;
+        const flick=1+0.14*Math.sin(t*53+i*2.3)+0.07*Math.sin(t*91+i*5.1);
+        const len=(0.45+(moveIntent?0.25:0)+1.1*mechFlyT)*flick;
+        const w=0.9+0.12*Math.sin(t*67+i*3.7);
+        j.outer.scale.set(w,len,w);
+        j.core.scale.set(w,len*0.55,w);
+    }
+    gorilla.mechLamp.emissiveIntensity=torchOn?3.0:0.6;   // the helmet lamp shows the torch state
+    /* CHRiSPi rides the tilt. She hangs off `player`, not the body, so in the
+       swim or flying pose she used to stay upright while the body swung flat
+       around her. Turn her mount about the same head pivot by the same angle.
+       Not during the death lie / bed rest (those pivot about the feet) or the
+       opening scene (which poses her itself). */
+    if(chrispi&&chrispiCarried&&chrispi.parent===player&&!introCineActive()){
+        const th=(dyingLie||bedRestActive())?0:gorilla.modelG.rotation.x;
+        const s=gorilla.group.scale.x, H=gorilla.headPivot;
+        _chrispiPivot.set(0,GOR_FEET_Y+s*H.y,s*H.z);
+        chrispi.position.copy(CHRISPI_BACK_POS).sub(_chrispiPivot)
+            .applyAxisAngle(_xAxis,th).add(_chrispiPivot);
+        chrispi.quaternion.setFromAxisAngle(_xAxis,th);
     }
     // head tracks the mouse: pitch follows the camera, yaw leads mouse sweeps
     // (signs account for the model's 180° facing flip)
@@ -40268,9 +40505,7 @@ function updateCamera(dt){
       gorilla.fpHidden.forEach(o=>o.visible=true);
       gorilla.arms.forEach(a=>a.visible=true);
       gorilla.legs.forEach(l=>l.visible=true);
-      gorilla.armour.visible=worn.armour;
-      gorilla.mech.visible=worn.mech;
-      gorilla.helmet.visible=worn.armour;
+      dressSuits(true);
       return;
     }
     const q=aimQuaternion();   // v2.11.27: ONE definition of the aim, shared with the dig
@@ -40308,7 +40543,7 @@ function updateCamera(dt){
         const digging=mineHeld&&mode==='foot';
         gorilla.group.visible=true;
         gorilla.fpHidden.forEach(o=>o.visible=false);
-        gorilla.armour.visible=false; gorilla.mech.visible=false;
+        dressSuits(false);
         gorilla.arms.forEach(a=>a.visible=digging);
         gorilla.legs.forEach(l=>l.visible=true);   // v2.10.14: feet on-screen in first person
         camera.position.copy(fpEyePoint(up,_introEye));
@@ -40345,9 +40580,7 @@ function updateCamera(dt){
            the original third-person one. */
         gorilla.fpHidden.forEach(o=>o.visible=!near);
         gorilla.arms.forEach(a=>a.visible=!near||(mineHeld&&mode==='foot'));
-        gorilla.armour.visible=worn.armour&&!near;
-        gorilla.mech.visible=worn.mech&&!near;
-        gorilla.helmet.visible=worn.armour;
+        dressSuits(!near);
     }
 }
 
