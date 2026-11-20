@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-<title>Bleaux AstroMiner — v2.12.49</title>
+<title>Bleaux AstroMiner — v2.12.50</title>
 <style>
     :root{
         --ink:#dff3ff; --dim:#6fa0b8; --accent:#37e0ff; --dark-energy:#b26bff;
@@ -2390,6 +2390,108 @@ import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
            stalls) stays visually coherent. On the GT740 the meter
            should now read ~100%% at every scale — if it dips, that
            is a REAL stall and worth reporting.
+
+   v2.12.50: A BLOCK IS A WALL, ALL OF A LOG IS SOLID, AND THE MAMMOTH IS
+            TWICE THE ANIMAL.
+            PLAYER REPORT, VERBATIM: "Mobs still go through some of the placed
+            blocks and logs which they shouldn't. The Mammoths should be
+            double the current size."
+
+            [SCOPE - FLAGGED] Two changes in one version, because both were
+            asked for in one sentence. [NOTE] This file carries no changelog
+            entries for v2.12.46-49; this entry does not describe them.
+
+            1) WHAT WAS WRONG, READ OFF THE v2.12.49 BYTES AND THEN MEASURED.
+               - Placed blocks had NO mob collision. updateResidents never
+                 read body.cubes. An animal walked through any block, and
+                 because its ground ray saw terrain only, it also sank
+                 through a block floor or bridge.
+               - A log stopped only the single POINT at an animal's feet
+                 (v2.11.39 capsulePush). Measured with the old test lifted
+                 out of the v2.12.49 file: a log standing on end on a block,
+                 and a log lashed 1 u up, were both walked straight through
+                 by every species; an animal walking at the END of a lying
+                 log went a body-radius into it first.
+               - A log whose middle was more than 9 u from the animal was
+                 never tested, however long it was.
+
+            2) THE FIX: mobObstaclePush, one function, called once per animal
+               per frame where the v2.11.39 test stood (that test is deleted,
+               not kept beside it). The animal is an upright cylinder - its
+               own rad, from MOB_STEP (0.35 u) above its feet to its own
+               height. Logs are a row of spheres down the axis, blocks are
+               their own 5x5x5 lattice of points turned by their own
+               quaternion. Overlap pushes the animal out sideways. A wanderer
+               that hits something turns away from it; a follower, stalker or
+               defender keeps its aim and is held at the wall.
+               The ground ray now includes the blocks under the animal, and
+               accepts a block as floor only if its top is within MOB_STEP of
+               the feet - so a block is something to stand on or something in
+               the way, never something to climb.
+
+            3) THE MAMMOTH. MAMMOTH_SCALE=2, read by both the model
+               (rigScaled: vertices, joint pivots and stride length) and the
+               FAUNA row (rad 1.15 -> 2.3, height 2.6 -> 5.2). Every other
+               reader of rad/height - the player's own collision with it, a
+               companion's reach, feeding range - follows from the row.
+               [DECISION - FLAGGED] hp 12, touch 8, speed 1.2, the 5-meatball
+               drop and herd size are UNCHANGED: the request was size. At the
+               same speed on legs twice as long the gait turns over half as
+               fast, which is why the feet still do not slide.
+
+            BEHAVIOUR CHANGES THAT FOLLOW, STATED RATHER THAN DISCOVERED:
+               - Anything lying lower than MOB_STEP (a lump of coal, a flint
+                 rock, a spear on the ground) no longer stops or startles an
+                 animal. It used to, through the feet test.
+               - A doubled mammoth needs a gap wider than 4.6 u to pass
+                 between two solid things. A tamed one will be held outside a
+                 doorway its master walks through.
+               - An animal completely walled in is pushed about inside its
+                 pen; it cannot leave. That is the request, and it is also a
+                 pen now.
+               - The collider is a ROUND cylinder on a long animal. The
+                 doubled mammoth is 8.6 u nose to tail inside a 4.6 u circle,
+                 so tusks or rump still overlap a wall it stands facing. The
+                 proportion is the v2.12.49 one (4.3 u in 2.3 u); it is just
+                 twice as visible now.
+
+            TWO DEFECTS IN THIS PATCH'S OWN FIRST CUT, CAUGHT BY ITS TESTS:
+               - mobObstaclePush trusted the caller's `up`, which
+                 updateResidents takes BEFORE the step. Every animal sat one
+                 frame's travel inside the wall (0.10-0.21 u, exactly
+                 speed*2.6/30 per species). It refreshes `up` itself now.
+               - The block lattice was 3x3x3. A hopper is only 0.35 u thick
+                 above its step and walked through a block sunk 0.2 u, which
+                 put no lattice point in that slab. It is 5x5x5 now. Worst
+                 remaining overlap measured: 0.072 u, hopper against a
+                 crooked block; 0.02 u or less against a straight wall.
+               A third never left the bench: the new scratch vectors were
+               first named _obA/_obB, which logsTouch already owns. The
+               whole-module syntax check refused it.
+
+            NOT CHANGED, AND SAID SO: garrison guards, cave creatures and sea
+            creatures do not use this function and still ignore blocks and
+            logs. Animals still do not stand on LOGS or boulders, only on
+            terrain and blocks. applyPushOut's null-velocity branch was there
+            for the deleted mob call; it is left because no sweep was run to
+            prove every remaining caller passes a velocity.
+
+            VERIFICATION, AND ITS LIMITS. The full headless rig was not
+            rebuilt this session. What was run: the shipped functions sliced
+            out of THIS file and driven with real three r170 - walls of
+            blocks at any heading, a crooked block, upright / lashed / end-on
+            logs, a held block, low debris, for all six species - with the
+            v2.12.49 feet test as the control that fails where this passes;
+            the mammoth's vertices, pivots and stride against the unscaled
+            build; a syntax check of the whole module; comment balance; the
+            live-code guard. 88 obstacle assertions and 8 mammoth assertions
+            pass. Mutation sweep: 13 of 14 killed, the null mutant survives;
+            the survivor (mobFloorCubes' reach x5) is a cull radius only -
+            the ray decides - and is recorded as equivalent, not excused.
+            The first sweep let "head height ignored" live: nothing tested
+            an obstacle ABOVE an animal. A walk-under test now kills it. What
+            was NOT run: the game itself. The ground-probe change in
+            particular is verified by reading, not by play.
 
    v2.12.45: DEMO_MODE WAS STILL TRUE IN THE GAME YOU KEEP PLAYING.
             PLAYER REPORT, VERBATIM: the Test menu (Ctrl+Shift+P) was
@@ -19209,6 +19311,25 @@ function rigged(P){
     }
     return g;
 }
+/* v2.12.50: A WHOLE ANIMAL, k TIMES THE SIZE. Player request: "the Mammoths
+   should be double the current size". The model is ~40 hand-placed numbers
+   and doubling each by hand is 40 chances to miss one, so the FINISHED
+   geometry is scaled instead, and with it the two things in a rig that are
+   LENGTHS: every joint pivot (or the legs would swing about points inside
+   the old, smaller animal) and cyc, the ground covered per radian of gait
+   (legs twice as long cover twice the ground per stride, so at an unchanged
+   walking speed they turn over half as fast and still do not skate). Joint
+   ANGLES are not lengths and are untouched. A spine wave and a planted-foot
+   dip are lengths too, and no caller has either, so they are REFUSED rather
+   than scaled by code nothing could exercise. */
+function rigScaled(g,k){
+    const rig=g.userData.rig;
+    if(rig.spine||rig.bob)throw new Error('rigScaled: spine / planted-foot rigs are not handled');
+    g.scale(k,k,k);
+    for(let i=1;i<rig.bones.length;i++)rig.bones[i].p.multiplyScalar(k);
+    rig.cyc*=k;
+    return g;
+}
 /* THE FEET, MEASURED, NOT ESTIMATED. A rigid leg swung through an arc lifts
    its foot at both ends of the stride — the inverted pendulum every walker
    rides — and by how much depends on the leg's own zig-zag and on how its
@@ -19826,7 +19947,7 @@ function mammothGeo(){
     for(const sx of [-1,1])                                                          // ears
         P.push({geo:_fIco(1),matrix:M(sx*0.44,hy+0.06,hz-0.22,0,sx*0.3,0,0.06,0.28,0.22),color:0x6b4024,
                 b:rigBone(R,V3(sx*0.50,hy+0.06,hz-0.02),hb,_rY,_rw(-sx*0.14,0),_rw(-sx*0.22,0,2))});
-    return rigged(P);
+    return rigScaled(rigged(P),MAMMOTH_SCALE);                                       // v2.12.50
 }
 function sabreGeo(){
     const o={leg:0.62,bodyW:0.56,bodyH:0.52,bodyL:1.26,legW:0.17,bend:0.12,heel:0.50,longTail:true,
@@ -19851,6 +19972,10 @@ function sabreGeo(){
     }
     return rigged(P);
 }
+/* v2.12.50: the mammoth's size, stated ONCE. The model (mammothGeo) and the
+   body the rest of the game collides with (rad / height in its FAUNA row)
+   are both this number times the v2.12.49 figures, so they cannot disagree. */
+const MAMMOTH_SCALE=2;
 /* THE TABLE. `hop` marks the shipped hopper bounce and its spherical
    collider; everything else stands on legs and uses a trunk-style cylinder,
    the same shape the guards already use. */
@@ -19879,7 +20004,7 @@ const FAUNA={
            burn:'A bison went down in the magma.',
            drown:'A bison drowned in the flood — it never found the shore.'},
     mammoth:{name:'Mammoth',geo:mammothGeo,hp:12,speed:1.2,touch:8,
-             foot:0.02,rad:1.15,height:2.6,herd:[1,3],
+             foot:0.02,rad:1.15*MAMMOTH_SCALE,height:2.6*MAMMOTH_SCALE,herd:[1,3],
              tame:{feeds:4,likes:'coconut'},diet:'plant',
              drop:{meatball:5},msg:'The mammoth falls — Meatball +5.',
              bump:'A tusk catches you — that is several tonnes of mammoth!',
@@ -21136,6 +21261,109 @@ function mobThink(body,m,dt,pLocal,oRebase,list){
     m.state=(m.fleeT>0)?'FLEE':'WANDER';
     return null;
 }
+/* ============ v2.12.50 A BLOCK IS A WALL, AND SO IS ALL OF A LOG ============
+   PLAYER REPORT: "Mobs still go through some of the placed blocks and logs
+   which they shouldn't."  Three separate holes, read off the v2.12.49 bytes:
+     1) PLACED BLOCKS HAD NO MOB COLLISION AT ALL. updateResidents never read
+        body.cubes; the only solid thing an animal knew about was a log.
+     2) A LOG ONLY STOPPED AN ANIMAL'S FEET. The v2.11.39 test asked whether
+        the one POINT at the animal's feet was inside the log's radius. A log
+        stood on end, lashed above ankle height, or resting on a block has its
+        axis out of reach of that point, so the animal's body passed through.
+     3) THE ENDS WERE OPEN. capsulePush lets anything "past an end cap" pass,
+        so an animal walking at the END of a log went a full body-radius into
+        it before the test engaged, and a log more than 9 u from its own
+        middle to the animal was culled before being tested at all.
+   ONE RULE, ONE SITE. An animal is an upright CYLINDER: its own `rad`, from
+   MOB_STEP above its feet to its own `height`. A log is a row of spheres down
+   its axis (rounded ends included); a block is the 125 points of its own 5x5x5
+   lattice, turned by its own quaternion, so a block the tractor beam left
+   crooked is still the solid it looks like. Anything of either kind that
+   overlaps the cylinder pushes the animal out SIDEWAYS, deepest contact
+   first, and the radial clamp then puts it back on its walking sphere exactly
+   as before. What is in the tractor beam or on Bleaux's shoulder is excluded
+   by the same two predicates the player's own collision uses.
+   MOB_STEP is what an animal steps over: anything whose top is no higher than
+   this above its feet is not a wall. It is also the tallest BLOCK FLOOR the
+   ground probe will accept (see the clamp in updateResidents), so "low enough
+   to walk over" and "low enough to stand on" are one number. */
+const MOB_STEP=0.35;
+const MOB_BUMP_TURN=0.5;                         // s between an animal's turn-aways
+const MOB_OBSTACLE_PASSES=3;
+const CUBE_HALF=0.5;                              // a placed block is always 1 u (attachCube)
+const CUBE_REACH=CUBE_HALF*Math.sqrt(3);          // centre to corner
+/* Lattice pitch 0.25 u. It has to be finer than the thinnest animal: a hopper
+   is a slab only 0.35 u thick above its step, and at a 0.5 u pitch a block
+   sunk 0.2 u into the ground put no point inside that slab at all — measured,
+   the hopper walked through it. */
+const CUBE_N=2;
+const CUBE_LATTICE=[];
+for(let x=-CUBE_N;x<=CUBE_N;x++)for(let y=-CUBE_N;y<=CUBE_N;y++)for(let z=-CUBE_N;z<=CUBE_N;z++)
+    CUBE_LATTICE.push(V3(x,y,z).multiplyScalar(CUBE_HALF/CUBE_N));
+const _mobP=V3(),_mobH=V3(),_mobA=V3(),_mobB=V3(),_mobDir=V3(),_mobOut=V3();
+let _mobDepth=0;
+/* one obstacle sphere (centre pt, radius sr; 0 for a lattice point) against
+   the cylinder. Keeps the deepest overlap seen and the way out of it. */
+function mobObstacleSample(pt,sr,up,lo,hi,R){
+    const v=pt.dot(up);
+    if(v+sr<=lo||v-sr>=hi)return;                 // under its step, or over its head
+    _mobH.copy(pt).addScaledVector(up,-v);         // sideways offset from the animal's axis
+    const d=_mobH.length(),depth=R+sr-d;
+    if(depth<=_mobDepth)return;
+    _mobDepth=depth;
+    if(d>1e-4)_mobDir.copy(_mobH).multiplyScalar(-1/d);
+    else _mobDir.set(0,0,0);                       // dead on the axis: the caller backs it out
+}
+/* Returns true when the animal was moved. `up` is the caller's unit-up
+   scratch: it is refreshed here (the caller took it before stepping, and an
+   axis one step stale leaves the animal one step inside the wall — measured,
+   in this function's own first cut) and kept current as the animal moves; `step` is the unit direction it has just
+   walked, used only to back it out of something that is dead on its axis.
+   _mobOut is left holding the last push direction, for the caller to turn by. */
+function mobObstaclePush(body,m,def,up,step){
+    const R=def.rad||0.5,feet=m.r-def.foot,lo=feet+MOB_STEP,hi=feet+def.height;
+    const cubes=tractorFreeCubes(body),lgs=body.logs||[];
+    let moved=false;
+    up.copy(m.pos).normalize();                   // the caller's up predates this frame's step
+    for(let pass=0;pass<MOB_OBSTACLE_PASSES;pass++){
+        _mobDepth=1e-4;
+        for(const lg of lgs){
+            if(!logInWorld(lg))continue;
+            const reach=lg.len*0.5+lg.rad+R+def.height;
+            if(m.pos.distanceToSquared(lg.mesh.position)>reach*reach)continue;
+            logEnds(lg,_mobA,_mobB);
+            const n=Math.max(1,Math.ceil(lg.len/Math.max(0.2,lg.rad)));
+            for(let i=0;i<=n;i++)
+                mobObstacleSample(_mobP.lerpVectors(_mobA,_mobB,i/n),lg.rad,up,lo,hi,R);
+        }
+        for(const c of cubes){
+            const v=c.position.dot(up);
+            if(v+CUBE_REACH<=lo||v-CUBE_REACH>=hi)continue;
+            _mobP.copy(c.position).addScaledVector(up,-v);
+            if(_mobP.lengthSq()>=(R+CUBE_REACH)*(R+CUBE_REACH))continue;
+            for(const q of CUBE_LATTICE)
+                mobObstacleSample(_mobP.copy(q).applyQuaternion(c.quaternion).add(c.position),0,up,lo,hi,R);
+        }
+        if(_mobDepth<=1e-4)break;
+        if(_mobDir.lengthSq()<0.5)_mobDir.copy(step).negate();
+        _mobOut.copy(_mobDir);
+        m.pos.addScaledVector(_mobDir,_mobDepth).normalize().multiplyScalar(m.r);
+        up.copy(m.pos).normalize();
+        moved=true;
+    }
+    return moved;
+}
+/* The blocks an animal's ground ray could land on: within a block's own
+   reach of the animal's axis. Everything else is not under it. */
+const _mobFloors=[];
+function mobFloorCubes(body,up){
+    _mobFloors.length=0;
+    for(const c of tractorFreeCubes(body)){
+        _mobP.copy(c.position).addScaledVector(up,-c.position.dot(up));
+        if(_mobP.lengthSq()<CUBE_REACH*CUBE_REACH)_mobFloors.push(c);
+    }
+    return _mobFloors;
+}
 function updateResidents(dt){
     const body=activeBody;
     if(!body||body.type!=='earthlike'||!body.mobs||!body.mobs.length){return;}
@@ -21177,23 +21405,21 @@ function updateResidents(dt){
         const mult=want?want.mult:(m.fleeT>0?2.6:1);
         if(mult>0)
             m.pos.addScaledVector(_mStep,def.speed*mult*dt).normalize().multiplyScalar(m.r);
-        /* v2.11.39: A LOG STOPS AN ANIMAL TOO. Same shared capsule the player
-           uses, with the mob's own body radius; the push is tangential and the
-           radial clamp below puts it back on its walking sphere, so a shoved
-           mob never ends up inside the ground. No velocity to cancel — a mob
-           steers by heading, not by a velocity vector — which is exactly why
-           applyPushOut takes a nullable one. */
-        if(body.logs&&body.logs.length){
-            for(const lg of body.logs){
-                if(!logInWorld(lg))continue;                  // v2.11.41
-                if(m.pos.distanceToSquared(lg.mesh.position)>81)continue;
-                _mS.set(0,1,0).applyQuaternion(lg.mesh.quaternion).normalize();
-                const push=capsulePush(m.pos,lg.mesh.position,_mS,
-                                       -lg.len*0.5,lg.len*0.5,lg.rad+(def.rad||0.5));
-                if(!push)continue;
-                applyPushOut(m.pos,null,push);
-                m.pos.normalize().multiplyScalar(m.r);
-                m.fleeT=Math.max(m.fleeT||0,0.4);      // it noticed the obstacle
+        /* v2.12.50: EVERYTHING SOLID STOPS AN ANIMAL (see mobObstaclePush) —
+           placed blocks, which nothing here used to read, and the whole of a
+           log, not only the part at ankle height. This replaces the v2.11.39
+           feet-only capsule test that stood here. A wanderer that walks into
+           something turns AWAY from it (the push direction, plus a scatter so
+           a herd does not peel off in formation) at most once per
+           MOB_BUMP_TURN; an animal with somewhere to be — following, stalking,
+           defending — keeps its aim and is simply held at the wall. */
+        m.bumpT=Math.max(0,(m.bumpT||0)-dt);
+        if(mobObstaclePush(body,m,def,_mUp,_mStep)){
+            m.fleeT=Math.max(m.fleeT||0,0.4);      // it noticed the obstacle (v2.11.39)
+            if(!want&&m.bumpT<=0){
+                m.bumpT=MOB_BUMP_TURN;
+                m.heading=Math.atan2(_mobOut.dot(_mT1),_mobOut.dot(_mT2))+(Math.random()-0.5)*1.6;
+                m.turnT=0.7+Math.random()*1.6;
             }
         }
         /* v2.9.13: the ground sense reads the whole radial COLUMN of
@@ -21217,7 +21443,23 @@ function updateResidents(dt){
                     cellChunk(Math.floor(_mT1.z/bs+half))));
                 if(cc&&cc.mesh&&!cols.includes(cc.mesh))cols.push(cc.mesh);
             }
-            const h=cols.length?mobRay.intersectObjects(cols,false):[];
+            /* v2.12.50: A BLOCK CAN BE THE FLOOR. The ray used to see terrain
+               only, so an animal on a block bridge or a block floor sank
+               through it to the rock underneath — the same report, from
+               above. Blocks under the animal join the ray, and a block hit
+               counts only when its top is within MOB_STEP of the feet:
+               anything taller is a WALL, which mobObstaclePush has already
+               dealt with, and must not become something to climb. Terrain
+               hits are taken exactly as before. */
+            const floors=mobFloorCubes(body,_mUp);
+            const hs=(cols.length||floors.length)
+                ?mobRay.intersectObjects(floors.length?cols.concat(floors):cols,false):[];
+            const stepR=m.r-def.foot+MOB_STEP+0.05;
+            const h=[];
+            for(const x of hs){
+                if(floors.includes(x.object)&&_mP.copy(x.point).sub(_mO).length()>stepR)continue;
+                h.push(x);break;
+            }
             if(h.length){
                 const hr=_mP.copy(h[0].point).sub(_mO).length();   // _mP is now the body-local hit
                 m.onLava=probeHitIsLava(body,h[0],_mP);   // v2.10.9
