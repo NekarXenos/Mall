@@ -15,10 +15,10 @@
   --paper: #f4f0e8;
   --acid: #d7ec45;
   --line: rgba(20, 32, 32, 0.35);
-  /* Studio_Medium.png intrinsic size - hotspots are measured against this grid */
+  /* Studio_Medium_V2.png intrinsic size; all scene elements share this grid. */
   --plate-w: 1920;
   --plate-h: 1072;
-  --stage-h: max(100svh, 520px);
+  --stage-h: 100svh;
   --screen-grey: #231f20;
 }
 
@@ -52,19 +52,18 @@ button { font: inherit; }
   background: #dadbd4;
 }
 
-/* Keeps the plate's exact aspect ratio while covering the stage, so every
-   hotspot percentage below stays locked to the painted canvases and screens. */
+/* Fit the complete photograph so the side labels and drawers stay visible.
+   Container units keep the typography in proportion to the photographed scene. */
 .studio {
   position: absolute;
+  container-type: inline-size;
   z-index: 0;
   top: 50%;
   left: 50%;
-  width: 100vw;
-  height: calc(100vw * var(--plate-h) / var(--plate-w));
-  min-width: calc(var(--stage-h) * var(--plate-w) / var(--plate-h));
-  min-height: var(--stage-h);
+  width: min(100vw, calc(var(--stage-h) * var(--plate-w) / var(--plate-h)));
+  height: min(calc(100vw * var(--plate-h) / var(--plate-w)), var(--stage-h));
   transform: translate(-50%, -50%);
-  background: url("Studio_Medium.png") center center / 100% 100% no-repeat;
+  background: url("Studio_Medium_V2.png") center center / 100% 100% no-repeat;
 }
 
 .studio::before {
@@ -111,10 +110,10 @@ button { font: inherit; }
 .masthead {
   position: absolute;
   z-index: 4;
-  top: 5.4%;
-  /* Far enough in that the widest run's 20% left overhang stays on screen. */
-  left: 3.4%;
-  max-width: 230px;
+  top: 5.5%;
+  left: 15%;
+  width: 70%;
+  text-align: center;
   color: var(--ink);
   text-shadow: 0 1px 0 rgba(255, 255, 255, 0.38);
   pointer-events: none;
@@ -127,7 +126,8 @@ button { font: inherit; }
 }
 
 .eyebrow {
-  margin: 0 0 10px;
+  margin: 0 0 0.7cqw;
+  font-size: 0.8cqw;
   line-height: 1.45;
   font-weight: 700;
 }
@@ -135,13 +135,14 @@ button { font: inherit; }
 h1 {
   margin: 0;
   font-family: "Gathenia", Georgia, serif;
-  font-size: clamp(39px, 4.25vw, 82px);
+  font-size: 5.4cqw;
   font-weight: 400;
-  line-height: 0.8;
+  line-height: 1;
   letter-spacing: 0;
+  white-space: nowrap;
 }
 
-.instruction { margin: 20px 0 0; line-height: 1.45; }
+.instruction { margin: 1cqw 0 0; font-size: 0.7cqw; line-height: 1.45; }
 
 .instruction-touch { display: none; }
 
@@ -150,12 +151,12 @@ h1 {
   .instruction-touch { display: inline-block; }
 }
 
-/* Centered above each row of hotspots, on the same plate-relative grid. */
+/* Labels occupy the wall immediately to the left of their row. */
 .section-heading {
   position: absolute;
   z-index: 3;
-  left: 0;
-  width: 100%;
+  left: 3.4%;
+  width: 8.4%;
   margin: 0;
   color: var(--ink);
   font-family: "Gathenia", Georgia, serif;
@@ -165,20 +166,17 @@ h1 {
   text-align: center;
   text-shadow: 0 1px 0 rgba(255, 255, 255, 0.38);
   pointer-events: none;
+  transform: translateY(-50%);
 }
 
-/* Sits in the gap above the canvas row (which starts at top: 15.9515%) -
-   raised a touch so the brush's 10% overhang still clears the canvases. */
 .section-heading--art {
-  top: 10.5%;
-  font-size: clamp(19px, 2.2vw, 39px);
+  top: 36.7%;
+  font-size: 2.6cqw;
 }
 
-/* Sits in the narrower gap between the canvas row (bottom: 36.6605%) and
-   the monitor row (top: ~45.15%) - nudged down, off the canvases. */
 .section-heading--design {
-  top: 41%;
-  font-size: clamp(14px, 1.4vw, 26px);
+  top: 61.3%;
+  font-size: 1.6cqw;
 }
 
 .hotspot-layer { position: absolute; z-index: 2; inset: 0; }
@@ -210,11 +208,12 @@ h1 {
 .hotspot:hover img, .hotspot:focus-visible img { transform: scale(1.04); }
 .hotspot:focus-visible { outline: 2px solid var(--acid); outline-offset: 5px; }
 
-/* Painted canvas fronts: 222 x 222 px on the plate, top edge at y=171. */
+/* Move the gallery tops down 113 native pixels (171 -> 284).
+   Trim 3 px from the height to keep the lower edge inside the V2 canvas. */
 .canvas-slot {
-  top: 15.9515%;
+  top: 26.492537%;
   width: 11.5625%;
-  height: 20.7090%;
+  height: 20.429104%;
   box-shadow: 0 9px 16px rgba(21, 26, 23, 0.18);
 }
 
@@ -229,10 +228,10 @@ h1 {
 .canvas-slot:nth-child(4) { left: 59.0104%; }
 .canvas-slot:nth-child(5) { left: 73.7500%; }
 
-/* Monitor glass: 214 x 121 px on the plate, measured screen by screen. */
+/* Monitor tops also move down 113 px; keep the images inside the glass. */
 .monitor-slot {
   width: 11.1458%;
-  height: 11.2873%;
+  height: 11.007463%;
 }
 
 .monitor-slot img {
@@ -249,11 +248,11 @@ h1 {
   pointer-events: none;
 }
 
-.monitor-slot:nth-child(6) { top: 45.3358%; left: 13.5938%; }
-.monitor-slot:nth-child(7) { top: 45.3358%; left: 28.9583%; }
-.monitor-slot:nth-child(8) { top: 45.3358%; left: 44.5313%; }
-.monitor-slot:nth-child(9) { top: 45.2425%; left: 60.1042%; }
-.monitor-slot:nth-child(10) { top: 45.1493%; left: 75.7813%; }
+.monitor-slot:nth-child(6) { top: 55.876866%; left: 13.5938%; }
+.monitor-slot:nth-child(7) { top: 55.876866%; left: 28.9583%; }
+.monitor-slot:nth-child(8) { top: 55.876866%; left: 44.5313%; }
+.monitor-slot:nth-child(9) { top: 55.783582%; left: 60.1042%; }
+.monitor-slot:nth-child(10) { top: 55.690299%; left: 75.7813%; }
 
 .slot-label {
   position: absolute;
@@ -283,35 +282,51 @@ h1 {
   pointer-events: none;
 }
 
-/* Wide enough that one link's frayed tail does not run into the next. */
-.footer-links {
-  display: flex;
-  align-items: center;
-  gap: 44px;
+.drawer-links {
+  position: absolute;
+  z-index: 4;
+  inset: 0;
+  pointer-events: none;
+}
+
+.drawer-link {
+  position: absolute;
+  top: 78.9%;
+  width: 13.8%;
+  height: 5.3%;
+  display: grid;
+  place-items: center;
+  color: var(--ink);
+  font-size: 0.82cqw;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  text-decoration: none;
   pointer-events: auto;
 }
 
-.footer-links a {
-  color: inherit;
-  text-decoration: none;
-  border-bottom: 1px solid transparent;
-  transition: color 180ms ease, border-color 180ms ease;
+.drawer-link--email { left: 35.94%; }
+.drawer-link--experiments { left: 50.73%; }
+.email-short, .experiments-short { display: none; }
+
+.drawer-link:hover, .drawer-link:focus-visible {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
 }
 
-/* The acid accent used to signal hover is invisible on the yellow brush, so the
-   stroke carries the state instead: a half-lit thick dab at rest, swapping to
-   the full-strength long stroke on hover. */
-.footer-links a:hover, .footer-links a:focus-visible {
-  color: var(--ink);
-  border-color: currentColor;
+.drawer-link:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
 }
 
-.footer-links a::before {
+.drawer-link .brush::before {
+  left: -10%;
+  width: 120%;
   background-image: url("images/Thick brush Cyan Bright.png");
   transition: opacity 180ms ease;
 }
 
-.footer-links a:hover::before, .footer-links a:focus-visible::before {
+.drawer-link:hover .brush::before, .drawer-link:focus-visible .brush::before {
   background-image: url("images/long stroke Cyan Deep.png");
   opacity: 1;
 }
@@ -417,46 +432,79 @@ h1 {
 
 @keyframes appear { from { opacity: 0; } to { opacity: 1; } }
 
-/* Portrait-ish viewports: letterbox the whole plate instead of cropping it,
-   so all ten works stay on screen and stay aligned. */
-@media (max-aspect-ratio: 6 / 5) {
-  .stage { background: var(--ink); }
-
-  .studio {
-    width: 100vw;
-    height: calc(100vw * var(--plate-h) / var(--plate-w));
-    min-width: 0;
-    min-height: 0;
-  }
-
-  .masthead, .footer-note {
-    color: var(--paper);
-    text-shadow: none;
-  }
-
-  /* Paper-on-yellow is unreadable - anything sitting on a stroke keeps the ink. */
-  .masthead .brush, .footer-note .brush { color: var(--ink); }
-
-  /* Out here the stroke lies on flat ink, not the photo: there is no noise left
-     to soften, and half-strength yellow over blue goes olive and kills the
-     contrast, so these strokes paint at full opacity. */
-  .masthead .brush::before, .footer-note .brush::before { opacity: 1; }
-}
-
 @media (max-width: 700px) {
-  .masthead { top: 4%; left: 5%; max-width: 180px; }
-  .instruction { margin-top: 14px; }
   .slot-label { display: none; }
-  .section-heading--art { font-size: 15px; }
-  .section-heading--design { font-size: 13px; }
-  /* Brushed runs cannot wrap mid-line, so the footer stacks rather than
-     pushing the nav off the right edge. */
   .footer-note {
     bottom: 4%;
     flex-direction: column;
     align-items: flex-start;
     row-gap: 10px;
   }
+}
 
-  .footer-links { flex-wrap: wrap; gap: 10px 26px; }
+/* Studio_Portrait.png is 1024 x 1536. Fit the complete photograph so even
+   tall phones keep the outer screens visible. Hotspots share its exact grid.
+   Surface bounds were detected with: node tools/detect-studio-surfaces.js */
+@media (orientation: portrait) {
+  .stage { background: #e2e2e0; }
+
+  .studio {
+    --plate-w: 1024;
+    --plate-h: 1536;
+    width: min(100vw, calc(var(--stage-h) * var(--plate-w) / var(--plate-h)));
+    height: min(150vw, var(--stage-h));
+    min-width: 0;
+    min-height: 0;
+    background-image: url("Studio_Portrait.png");
+  }
+
+  .hotspot[data-slot="canvas-4"],
+  .hotspot[data-slot="canvas-5"],
+  .hotspot[data-slot="monitor-4"],
+  .hotspot[data-slot="monitor-5"] { display: none; }
+
+  .canvas-slot[data-slot="canvas-1"] {
+    left: 13.964844%; top: 21.940104%; width: 19.921875%; height: 13.476563%;
+  }
+  .canvas-slot[data-slot="canvas-2"] {
+    left: 39.843750%; top: 21.875000%; width: 20.214844%; height: 13.541667%;
+  }
+  .canvas-slot[data-slot="canvas-3"] {
+    left: 66.210938%; top: 21.875000%; width: 20.214844%; height: 13.541667%;
+  }
+  .monitor-slot[data-slot="monitor-1"] {
+    left: 12.109375%; top: 40.625000%; width: 21.093750%; height: 7.877604%;
+  }
+  .monitor-slot[data-slot="monitor-2"] {
+    left: 39.453125%; top: 40.625000%; width: 21.191406%; height: 7.877604%;
+  }
+  .monitor-slot[data-slot="monitor-3"] {
+    left: 66.894531%; top: 40.559896%; width: 21.386719%; height: 7.942708%;
+  }
+
+  /* The portrait photo has narrower side walls: labels sit above its rows. */
+  .section-heading { left: 0; width: 100%; transform: none; }
+  .section-heading--art { top: 17.8%; font-size: 3.5cqw; }
+  .section-heading--design { top: 37%; font-size: 3cqw; }
+  .section-heading--design br { display: none; }
+
+  /* Keep the introduction above the works, including on short phones. */
+  .masthead {
+    top: 3.5%;
+    left: 5%;
+    width: 90%;
+    color: var(--ink);
+  }
+
+  .masthead .eyebrow { margin-bottom: 1.4cqw; }
+  .masthead h1 { font-size: 8cqw; }
+  .masthead .instruction { margin-top: 2cqw; letter-spacing: 0.05em; }
+  .masthead .eyebrow, .masthead .instruction { font-size: clamp(8px, 1.7cqw, 14px); }
+
+  .drawer-link { top: 55.6%; height: 4.2%; font-size: clamp(8px, 1.7cqw, 14px); }
+  .drawer-link--email { left: 6.5%; width: 13.2%; }
+  .drawer-link--experiments { left: 80.6%; width: 14.2%; }
+  .email-full, .experiments-full { display: none; }
+  .email-short, .experiments-short { display: inline; }
+  .footer-note { color: var(--ink); }
 }
