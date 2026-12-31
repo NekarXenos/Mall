@@ -15,9 +15,9 @@
   --paper: #f4f0e8;
   --acid: #d7ec45;
   --line: rgba(20, 32, 32, 0.35);
-  /* Studio_Medium_V2.png intrinsic size; all scene elements share this grid. */
+  /* images/Studio_Medium.png intrinsic size; all scene elements share this grid. */
   --plate-w: 1920;
-  --plate-h: 1072;
+  --plate-h: 1071;
   --stage-h: 100svh;
   --screen-grey: #231f20;
 }
@@ -63,7 +63,7 @@ button { font: inherit; }
   width: min(100vw, calc(var(--stage-h) * var(--plate-w) / var(--plate-h)));
   height: min(calc(100vw * var(--plate-h) / var(--plate-w)), var(--stage-h));
   transform: translate(-50%, -50%);
-  background: url("Studio_Medium_V2.png") center center / 100% 100% no-repeat;
+  background: url("images/Studio_Medium.png") center center / 100% 100% no-repeat;
 }
 
 .studio::before {
@@ -442,7 +442,7 @@ h1 {
   }
 }
 
-/* Studio_Portrait.png is 1024 x 1536. Fit the complete photograph so even
+/* images/Studio_Portrait.png is 1024 x 1536. Fit the complete photograph so even
    tall phones keep the outer screens visible. Hotspots share its exact grid.
    Surface bounds were detected with: node tools/detect-studio-surfaces.js */
 @media (orientation: portrait) {
@@ -455,7 +455,7 @@ h1 {
     height: min(150vw, var(--stage-h));
     min-width: 0;
     min-height: 0;
-    background-image: url("Studio_Portrait.png");
+    background-image: url("images/Studio_Portrait.png");
   }
 
   .hotspot[data-slot="canvas-4"],
