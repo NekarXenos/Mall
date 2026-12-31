@@ -2999,6 +2999,14 @@ const P = {
   ride: null, rode: false, safe: { x: 0, z: -50 },
   queue: [], bob: 0, mode: 'walk', look: 0, stuck: 0, speed: 0
 };
+/* Xeno_Plaza.html#gallery (or any other venue id) starts the visit just inside
+   that venue's door, facing in. The front page's "My Art Gallery" drawer uses it. */
+const ARRIVE = VENUES.find(v => v.id === location.hash.slice(1));
+if (ARRIVE) {
+  P.x = P.safe.x = ARRIVE.side * 11.5;
+  P.z = P.safe.z = ARRIVE.door;
+  P.yaw = -ARRIVE.side * Math.PI / 2;
+}
 camera.position.set(P.x, EYE, P.z);
 camera.rotation.set(0, P.yaw, 0);
 
