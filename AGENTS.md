@@ -16,8 +16,10 @@ These rules apply to all development projects unless the user explicitly specifi
 - Preserve the existing filename and version numbering convention.
 - If no versioning convention exists, start with v0_1_0.
 - Example: Project_v0_1_4.html becomes Project_v0_1_5.html.
-- Exception for index.html and .md files: save the original file as a versioned backup before updating (starting with v0_1_0 or incrementing from the latest existing backup), and keep the original filename for the new file.
-- Example: before updating index.html or README.md, save the original as index_v0_1_0.html or README_v0_1_0.md (then v0_1_1, etc.), while the new file remains index.html or README.md.
+- Exception for index.html and .md files: before updating, save or move the original file as a versioned backup into a _backup subfolder (create _backup if it does not exist yet), starting with v0_1_0 or incrementing from the latest existing backup, and keep the original filename for the new file.
+- When backing up index.html (or other runnable files), create copied subfolders (and copy any required supporting files) under _backup if necessary so the backed-up version is still able to run.
+- Example: before updating index.html or README.md, save the original as _backup/index_v0_1_0.html or _backup/README_v0_1_0.md (then v0_1_1, etc.), copying any needed subfolders under _backup so the backup can still run, while the new file remains index.html or README.md.
+- Ensure _backup/ is listed in .gitignore (create .gitignore if it does not exist yet) so _backup folders are excluded from Git tracking.
 - For multi-file projects, preserve previous revisions using Git commits, branches or versioned snapshots.
 - Do not create duplicate versioned copies of every source file in a multi-file project.
 - Check that the new version number is not already in use.
